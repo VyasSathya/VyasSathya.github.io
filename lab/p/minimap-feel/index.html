@@ -39,7 +39,7 @@
   const STOCK = 'stock/';
   const SETS = Object.assign({ Stock: ['01-orc', '02-wizard', '03-ninja', '04-yeti', '05-frog', '06-bunny', '07-cat', '08-dino', '09-blue_demon', '10-mushroom_king', '11-birb', '12-cactoro'].map((n) => STOCK + n + '.png') }, window.FACE_SETS || {});
   const pick = { tap: 'Move', faces: Object.keys(SETS).pop(), facing: 'On', show: new Set(['Fog', 'Land']) };
-  const choices = { tap: ['Move', 'Look', 'Ping', 'Danger'], faces: Object.keys(SETS).concat('None'), facing: ['On', 'Off'], show: ['Fog', 'Land', 'Creeps', 'Watch'] };
+  const choices = { tap: ['Move', 'Look', 'Ping', 'Danger'], faces: Object.keys(SETS).concat('None'), facing: ['On', 'Off'], show: ['Fog', 'Land', 'Creeps', 'Fight', 'Watch'] };
 
   const W = 1000, TAU = Math.PI * 2;
   let seed = 7;
@@ -97,7 +97,8 @@
     elapsed += dt; since += dt;
     for (const h of heroes) {
       if (h.dead) { h.dead -= dt; if (h.dead <= 0) { h.dead = 0; h.hp = 1; h.x = h.y = h.team ? 880 : 120; h.goal = null; } continue; }
-      if (!h.goal && h.id !== 0) h.goal = waypoint();
+      if (pick.show.has('Fight') && Math.hypot(h.x - 500, h.y - 500) > 75 && (h.id !== 0 || !h.goal)) h.goal = [500 + (rnd() - 0.5) * 80, 500 + (rnd() - 0.5) * 80];
+      if (!h.goal && h.id !== 0 && !pick.show.has('Fight')) h.goal = waypoint();
       if (h.goal) {
         const dx = h.goal[0] - h.x, dy = h.goal[1] - h.y, d = Math.hypot(dx, dy);
         if (d < 8) h.goal = null;

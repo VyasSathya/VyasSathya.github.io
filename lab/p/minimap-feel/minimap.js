@@ -17,7 +17,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const SPEC = {
     referenceSize: 244, largeSize: 300, largeGrow: 0.5, detailSize: 560,
-    hero: 19, selfScale: 1.12, ringWidth: 2.3, tip: 1.58, crowdScale: 0.84,
+    hero: 19, selfScale: 1.12, ringWidth: 2.3, tip: 1.58, crowdScale: 0.84, spread: 1.22,
     creep: 3.2, structure: 8.5, objective: 10, ward: 5,
     landSmooth: 2, otherGrow: 0.82,
     pingSeconds: 3, pingsPerSecond: 4, lastSeenSeconds: 8, alertSeconds: 2.4, deathSeconds: 3, misclickSeconds: 0.2,
@@ -31,6 +31,64 @@
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  // Tight piles. Markers are first moved apart until their rings are clear of each other (the viewer's own hero never
+  // moves), then any two points that would still reach into each other are shortened. After this no two marker shapes
+  // overlap, whichever way they face. items: [{ x, y, R, angle (screen radians, or null), fixed }] in a stable order;
+  // each gets a new x, y and its own `reach` (the point's length in ring radii, 1 to SPEC.tip). rect: { x, y, w, h }.
+  function arrange(items, rect) {
+    const n = items.length, home = items.map((a) => ({ x: a.x, y: a.y }));
+    const need = (a, b) => (a.R + b.R) * SPEC.spread;
+    const inside = (a, i) => {          // only a marker that was moved is held inside the map
+      if (!rect || (a.x === home[i].x && a.y === home[i].y)) return;
+      a.x = clamp(a.x, rect.x + a.R, Math.max(rect.x + a.R, rect.x + rect.w - a.R));
+      a.y = clamp(a.y, rect.y + a.R, Math.max(rect.y + a.R, rect.y + rect.h - a.R));
+    };
+    for (let pass = 0; pass < 60; pass++) {
+      let moved = false;
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const a = items[i], b = items[j];
+        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        const push = need(a, b) - d;
+        if (push <= 0.05) continue;
+        if (d < 0.01) { const t = j * 2.39996 + i; dx = Math.cos(t); dy = Math.sin(t); d = 1; }          // same spot: a fixed fan
+        let wa = a.fixed ? 0 : 1; const wb = b.fixed ? 0 : 1;
+        if (!wa && !wb) wa = 1;
+        const ux = dx / d, uy = dy / d, each = push / (wa + wb);
+        a.x -= ux * each * wa; a.y -= uy * each * wa; b.x += ux * each * wb; b.y += uy * each * wb;
+        inside(a, i); inside(b, j); moved = true;
+      }
+      if (!moved) break;
+    }
+    // a very dense pile (or one against the map edge) can be left unsettled: seat those one by one on the nearest free spot
+    const tight = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.R + b.R) * (1 + (SPEC.spread - 1) / 2);
+    if (items.some((a, i) => items.some((b, j) => j > i && tight(a, b)))) {
+      const order = items.map((a, i) => i).sort((p, q) => (items[q].fixed ? 1 : 0) - (items[p].fixed ? 1 : 0) || q - p), seated = [];
+      for (const i of order) {
+        const a = items[i];
+        if (seated.some((b) => tight(a, b))) {
+          search: for (let ring = 1; ring <= 60; ring++) for (let s = 0; s < 24; s++) {
+            const t = s * TAU / 24 + i, q = { x: home[i].x + Math.cos(t) * ring * a.R * 0.4, y: home[i].y + Math.sin(t) * ring * a.R * 0.4, R: a.R };
+            if (rect && (q.x < rect.x + a.R || q.y < rect.y + a.R || q.x > rect.x + rect.w - a.R || q.y > rect.y + rect.h - a.R)) continue;
+            if (!seated.some((b) => tight(q, b))) { a.x = q.x; a.y = q.y; break search; }
+          }
+        }
+        seated.push(a);
+      }
+    }
+    // the points: two convex shapes are apart when their reaches along the line between them fit inside that distance
+    for (const a of items) a.reach = a.angle == null ? 1 : SPEC.tip;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = items[i], b = items[j], d = Math.hypot(b.x - a.x, b.y - a.y), to = Math.atan2(b.y - a.y, b.x - a.x);
+      const ca = a.angle == null ? 0 : Math.cos(a.angle - to), cb = b.angle == null ? 0 : Math.cos(b.angle - to - Math.PI);
+      const ea = Math.max(0, a.R * a.reach * ca - a.R), eb = Math.max(0, b.R * b.reach * cb - b.R), room = Math.max(0, d - a.R - b.R);
+      if (ea + eb <= room) continue;
+      const k = room / (ea + eb);
+      if (ea > 0) a.reach = Math.max(1, (a.R + ea * k) / (a.R * ca));
+      if (eb > 0) b.reach = Math.max(1, (b.R + eb * k) / (b.R * cb));
+    }
+    return items;
+  }
+
   function ToyboxMinimap(target, options) {
     const o = Object.assign({
       size: 0, bounds: null, yDown: false, viewTeam: 0, colors: 'relation', teamColors: SPEC.teams, heroScale: 1,
@@ -42,6 +100,7 @@
     const ctx = cv.getContext('2d');
     const state = { entities: [], terrain: null, land: null, fog: null, camera: null, zones: [] };
     const pings = [], alerts = [], marks = [], memory = new Map(), images = new Map(), given = new Map(), spots = [], pingTimes = [];
+    let lastPlaced = [];
     let bounds = o.bounds, auto = !o.bounds, W = 0, H = 0, css = 0, dpr = 1, K = 1, KM = 1, dead = false;
     let landCanvas = null, landKey = null, fogCanvas = null, fogKey = null, enteredAt = -1, drag = false, last = 0;
     const start = (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -204,11 +263,12 @@
     const screenAngle = (deg) => (o.yDown ? 1 : -1) * deg * Math.PI / 180;
     // the hero marker's outline, as Dota draws it: the team ring itself is pulled into a point where the hero faces,
     // so the direction reads even when the marker is a few pixels wide. No facing, no point.
-    function outline(x, y, R, angle) {
+    function outline(x, y, R, angle, reach) {
       ctx.beginPath();
-      if (angle == null) { ctx.arc(x, y, R, 0, TAU); return; }
-      const half = Math.acos(1 / SPEC.tip);          // the flanks leave the ring as straight tangents
-      ctx.moveTo(x + Math.cos(angle) * R * SPEC.tip, y + Math.sin(angle) * R * SPEC.tip);
+      const tip = reach == null ? SPEC.tip : reach;          // shorter than usual only in a tight pile
+      if (angle == null || tip <= 1.001) { ctx.arc(x, y, R, 0, TAU); return; }
+      const half = Math.acos(1 / tip);          // the flanks leave the ring as straight tangents
+      ctx.moveTo(x + Math.cos(angle) * R * tip, y + Math.sin(angle) * R * tip);
       ctx.arc(x, y, R, angle + half, angle - half + TAU, false); ctx.closePath();
     }
 
@@ -223,14 +283,15 @@
       return image(o.stock[given.get(key)]);
     }
 
-    function hero(e, x, y, r, ghost, t) {
-      const rel = relation(e), col = rel === 'self' ? SPEC.self : colorOf(e), rw = SPEC.ringWidth * K * (rel === 'self' ? 1.1 : 1), R = r + rw;
+    const ringOf = (e) => SPEC.ringWidth * K * (relation(e) === 'self' ? 1.1 : 1);
+    function hero(e, x, y, r, ghost, t, reach) {
+      const rel = relation(e), col = rel === 'self' ? SPEC.self : colorOf(e), rw = ringOf(e), R = r + rw;
       const angle = e.facing != null && ghost == null ? screenAngle(e.facing) : null;
       ctx.save();
       if (ghost != null) ctx.globalAlpha = ghost;
       ctx.lineJoin = 'round';
-      outline(x, y, R, angle); stroke('rgba(5,6,9,.92)', 3.2 * dpr);
-      outline(x, y, R, angle); fill(ghost != null ? 'rgba(220,220,225,.85)' : col);
+      outline(x, y, R, angle, reach); stroke('rgba(5,6,9,.92)', 3.2 * dpr);
+      outline(x, y, R, angle, reach); fill(ghost != null ? 'rgba(220,220,225,.85)' : col);
       ctx.save(); circle(x, y, r); ctx.clip();
       const pic = face(e);
       if (ghost != null) ctx.filter = 'grayscale(1) brightness(.75)';
@@ -247,7 +308,6 @@
             ctx.beginPath(); ctx.moveTo(x + Math.cos(n) * r, y + Math.sin(n) * r); ctx.lineTo(x + Math.cos(n) * R, y + Math.sin(n) * R); stroke('rgba(5,6,9,.92)', 1.6 * K);
           }
         }
-        if (e.underAttack) { circle(x, y, R + (3.2 + 2 * Math.abs(Math.sin(t * 7))) * K); stroke(SPEC.enemy, 1.8 * K); }
       } else text('?', x + r * 0.9, y - r * 0.8, 10 * K, SPEC.pings.missing, 800);
       ctx.restore();
     }
@@ -367,9 +427,24 @@
       for (const a of placed) a.crowded = placed.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * 0.85);
       const detail = o.detail === 'full' || (o.detail === 'auto' && css >= SPEC.detailSize);
       for (const p of placed) {
-        const r = p.r * (p.crowded && !p.e.self ? SPEC.crowdScale : 1);
-        hero(p.e, p.x, p.y, r, null, t);
-        spots.push({ e: p.e, x: p.x, y: p.y, r });
+        if (p.crowded && !p.e.self) p.r *= SPEC.crowdScale;
+        p.R = p.r + ringOf(p.e); p.fixed = !!p.e.self; p.angle = p.e.facing != null ? screenAngle(p.e.facing) : null;
+        p.at = [p.x, p.y];
+      }
+      arrange(placed, f);
+      lastPlaced = placed;
+      for (const p of placed) {          // a face that had to move keeps a thread back to the spot it stands on
+        if (Math.hypot(p.x - p.at[0], p.y - p.at[1]) <= p.R * 0.6) continue;
+        const col = p.e.self ? SPEC.self : colorOf(p.e);
+        for (const [c, w] of [['rgba(5,6,9,.85)', 3], [col, 1.3]]) { ctx.beginPath(); ctx.moveTo(p.at[0], p.at[1]); ctx.lineTo(p.x, p.y); stroke(c, w * K); }
+        circle(p.at[0], p.at[1], 2 * K); fill(col); stroke('rgba(5,6,9,.85)', 1 * K);
+      }
+      for (const p of placed) {          // the "under attack" halo goes under every face, so it never cuts a point
+        if (p.e.underAttack) { circle(p.x, p.y, p.R + (3.2 + 2 * Math.abs(Math.sin(t * 7))) * K); stroke(SPEC.enemy, 1.8 * K); }
+      }
+      for (const p of placed) {
+        hero(p.e, p.x, p.y, p.r, null, t, p.reach);
+        spots.push({ e: p.e, x: p.x, y: p.y, r: p.r });
       }
       if (detail) {          // the large map: a name and health for each hero, put where nothing else is
         const taken = placed.map((p) => [p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r]);
@@ -491,11 +566,13 @@
       },
       mark(m) { marks.push(Object.assign({ type: 'area', t: now(), seconds: 0.8 }, m)); return this; },
       draw, toPx: (x, y) => toPx(x, y), toWorld, hit,
+      placed: () => lastPlaced,          // where each hero's marker was drawn last frame, in canvas pixels
       bounds: () => bounds,
       live: () => ({ pings: pings.length, alerts: alerts.length, marks: marks.length }),
       destroy() { dead = true; cancelAnimationFrame(raf); for (const [el, n, fn, opt] of on) el.removeEventListener(n, fn, opt); if (cv !== target) cv.remove(); }
     };
   }
   ToyboxMinimap.SPEC = SPEC;
+  ToyboxMinimap.arrange = arrange;
   return ToyboxMinimap;
 });
