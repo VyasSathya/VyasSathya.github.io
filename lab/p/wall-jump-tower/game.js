@@ -134,7 +134,7 @@ function hud(){const g=G,s=S,p=s.p,y=TOP+26;
  if(intro>0){ctx.globalAlpha=cl(intro*1.6,0,1);txt(CHAPTERS[Math.floor(LV/5)],VW/2,H*.3-28,13,C.dim,'center');txt(g.L.name,VW/2,H*.3,30,C.text,'center',600);ctx.globalAlpha=1}}
 
 /* ---------- screens ---------- */
-function btn(label,x,y,w,h,kind,fn,up){btns.push({x,y,w,h,fn,up});if(kind==1){ctx.fillStyle=C.accent;rr(x,y,w,h,h/2);ctx.fill();txt(label,x+w/2,y+h/2+.5,17,'#1d1206','center',600)}
+function btn(label,x,y,w,h,kind,fn,up){btns.push({l:label,x,y,w,h,fn,up});if(kind==1){ctx.fillStyle=C.accent;rr(x,y,w,h,h/2);ctx.fill();txt(label,x+w/2,y+h/2+.5,17,'#1d1206','center',600)}
  else if(kind==2){ctx.fillStyle='rgba(22,13,30,.82)';rr(x,y,w,h,h/2);ctx.fill();ctx.strokeStyle=C.line;ctx.lineWidth=1;rr(x+.5,y+.5,w-1,h-1,h/2);ctx.stroke();txt(label,x+w/2,y+h/2+.5,15,C.text,'center',500)}else txt(label,x+w/2,y+h/2,kind==3?13:15,C.dim,'center',500)}
 function shade(a){ctx.fillStyle='rgba(16,9,22,'+a+')';ctx.fillRect(0,0,VW,H)}
 function backdrop(){back(0,-H-200);lava({lava:H-70+cam.y,frz:0});let gr=ctx.createRadialGradient(VW/2,H*.45,H*.2,VW/2,H*.45,H*.8);gr.addColorStop(0,'rgba(8,4,12,0)');gr.addColorStop(1,'rgba(8,4,12,.6)');ctx.fillStyle=gr;ctx.fillRect(0,0,VW,H)}
@@ -144,7 +144,7 @@ function title(){cam.y=-H-200;backdrop();const cy=H*.5;txt('Wall Jump Tower',VW/
  ctx.strokeStyle=C.dim;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';for(const s of[-1,1]){const x=VW/2+s*112;ctx.beginPath();ctx.moveTo(x-s*5,cy-52);ctx.lineTo(x+s*5,cy-42);ctx.lineTo(x-s*5,cy-32);ctx.stroke()}ctx.lineCap='butt';
  const sw=d=>()=>{CH=CHARS[(CHARS.indexOf(CH)+d+CHARS.length)%CHARS.length];SV.ch=CH;save();rope=[]};btns.push({x:0,y:cy-110,w:VW/2,h:130,fn:sw(-1)},{x:VW/2,y:cy-110,w:VW/2,h:130,fn:sw(1)});
  let nx=LEVELS.findIndex(l=>!SV.done[l.id]);if(nx<0)nx=0;
- btn('Play',VW/2-100,H-BOT-250,200,54,1,()=>startLevel(nx));btn('Levels',VW/2-70,H-BOT-186,140,44,0,()=>{tab=Math.floor(nx/5);scr='levels'});switches(H-BOT-140,3)}
+ btn('Play',VW/2-100,H-BOT-250,200,54,1,()=>startLevel(nx));btn('Levels',VW/2-70,H-BOT-186,140,44,0,()=>{tab=Math.floor(nx/5);scr='levels'});switches(H-BOT-140,3);more(H-BOT-90);legal(H-BOT-46)}
 function chev(x,y,fn){ctx.strokeStyle=C.text;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(x+5,y-9);ctx.lineTo(x-4,y);ctx.lineTo(x+5,y+9);ctx.stroke();ctx.lineCap='butt';btns.push({x:x-20,y:y-24,w:52,h:48,fn})}
 function levels(){cam.y=-H-200;backdrop();shade(.55);chev(24,TOP+30,()=>{scr='title'});
  let x=24;const ty=TOP+84;for(let i=0;i<CHAPTERS.length;i++){ctx.font='600 13.5px Inter,system-ui,sans-serif';const w=ctx.measureText(CHAPTERS[i]).width;txt(CHAPTERS[i],x,ty,13.5,i==tab?C.text:C.dim,'left',600);if(i==tab){ctx.fillStyle=C.accent;rr(x,ty+13,w,2.5,1.2);ctx.fill()}const k=i;btns.push({x:x-7,y:ty-22,w:w+14,h:44,fn:()=>{tab=k}});x+=w+16}
@@ -154,9 +154,22 @@ function levels(){cam.y=-H-200;backdrop();shade(.55);chev(24,TOP+30,()=>{scr='ti
    panel opens only from a tap on it. In the app the row shows only when the build has the "mft" handler (builds up
    to 0.2 (5) do not, and a Get tap would do nothing there). tools/mft.py refreshes web/mft. */
 let MFTOK=false;try{if(window.MFT&&(!window.__app||window.webkit.messageHandlers.mft))MFT.load('mft/products.json',{from:'wall-jump-tower',base:'mft/',theme:'dark'}).then(()=>{MFTOK=!!MFT.available()},()=>{})}catch(e){}
-function more(y){if(MFTOK)btn('More from Thumbyard',VW/2-102,y,204,44,3,()=>MFT.show(),1)}  /* 204 wide: Enter picks the 200 wide button */
+/* the tap that opens the panel can still send its click after the panel is up (iPhone web view: seen in the simulator run
+   cf3baa8, where the panel was gone again 1.2 s after the tap); that one click must not reach the scrim and close it */
+function mftOpen(){if(!MFT.show())return;const sw=e=>{const c=e.target&&e.target.className;if(typeof c=='string'&&c.includes('mft-scrim')){e.stopPropagation();e.preventDefault()}};
+ addEventListener('click',sw,true);setTimeout(()=>removeEventListener('click',sw,true),500)}
+function more(y){if(MFTOK)btn('More from Thumbyard',VW/2-102,y,204,44,3,mftOpen,1)}  /* 204 wide: Enter picks the 200 wide button */
+/* Privacy and Support, on the first screen and the pause screen. The addresses are the Toybox registry's (tools/links_check.py
+   holds them to it). In the app the shell opens them in Safari; a build with no "link" handler shows neither, since a tap
+   there would do nothing. They fire on release (a new window needs the tap's release). */
+const LEGAL={Privacy:'https://thumbyard.com/wall-jump-tower/privacy/',Support:'https://thumbyard.com/wall-jump-tower/support/'};
+const LINKH=(()=>{try{return window.webkit.messageHandlers.link||null}catch(e){return null}})();
+function openLink(u){if(LINKH)LINKH.postMessage(u);else window.open(u,'_blank','noopener')}
+/* a dark backing: on the first screen the pair sits on the lava, where thin dim text alone could not be read */
+function legal(y){if(window.__app&&!LINKH)return;ctx.fillStyle='rgba(22,13,30,.82)';rr(VW/2-86,y+8,172,28,14);ctx.fill();
+ let x=VW/2-90;for(const[n,u]of Object.entries(LEGAL)){btn(n,x,y,86,44,3,()=>openLink(u),1);x+=94}}
 function pauseS(){shade(.72);const y=H*.34;btn('Resume',VW/2-100,y,200,54,1,()=>{scr='play'});btn('Restart',VW/2-100,y+70,200,48,2,()=>startLevel(LV));btn('Levels',VW/2-100,y+128,200,48,2,toLevels);
- switches(y+190);more(y+240)}
+ switches(y+190);more(y+240);legal(y+290)}
 /* Sound and Music, each its own switch, kept between launches (SV.mute, SV.nomus) */
 function switches(y,k){btn(SV.mute?'Sound off':'Sound on',VW/2-98,y,94,44,k||0,()=>{SV.mute=SV.mute?0:1;save();gains()});btn(SV.nomus?'Music off':'Music on',VW/2+4,y,94,44,k||0,()=>{SV.nomus=SV.nomus?0:1;save();gains()})}
 const toLevels=()=>{VS=null;tab=Math.floor(LV/5);scr='levels'};
@@ -176,7 +189,7 @@ function clearS(){shade(.86);const g=G,w=WIN,y=Math.max(TOP+64,H*.22),X=VW/2-100
  if(par){txt('Par '+tm2(par/120),VW/2,ly,13,w.n<=par?C.gem:C.dim,'center');ly+=20}
  btn(last?'Levels':'Next',X,ly+8,200,54,1,()=>last?(tab=2,scr='levels'):startLevel(LV+1));
  if(canShare()){btn('Again',X,ly+74,96,48,2,again);btn(copied>T?'Copied':'Challenge',VW/2+4,ly+74,96,48,2,()=>share(LV,w),1)}else btn('Again',X,ly+74,200,48,2,again);
- if(!last)btn('Levels',X,ly+130,200,44,0,toLevels)}
+ if(!last)btn('Levels',X,ly+130,200,44,0,toLevels);more(ly+(last?134:184))}
 /* what a challenge link opens on: the level, whose run it is, the time to beat */
 function vsS(){cam.y=-H-200;backdrop();shade(.45);const L=LEVELS[VS.lv],cy=H*.5,ty=TOP+H*.13;chev(24,TOP+30,()=>{VS=null;scr='title'});
  txt(CHAPTERS[Math.floor(VS.lv/5)],VW/2,ty,13,C.dim,'center');txt(L.name,VW/2,ty+34,30,C.text,'center',600);stand(VS.ch,cy);
@@ -193,10 +206,14 @@ function up(){if(AU.c&&AU.c.state!='running')AU.c.resume();hold=false;release=tr
 cv.addEventListener('pointerdown',e=>{e.preventDefault();const r=cv.getBoundingClientRect();down((e.clientX-r.left)/SC,(e.clientY-r.top)/SC)});addEventListener('pointerup',up);addEventListener('pointercancel',up);
 addEventListener('keydown',e=>{if(e.repeat||document.querySelector('.mft-root'))return;if(e.key==' '||e.key=='Enter'){e.preventDefault();if(scr=='play')down(180,400);else if(btns.length){auInit();(btns.find(b=>b.w==200)||btns[0]).fn()}}else if(e.key=='Escape'&&scr=='play')scr='pause'});
 addEventListener('keyup',e=>{if(e.key==' ')up()});addEventListener('resize',resize);
+/* the system Back button of the Android app (android/.../MainActivity.java): one step out of where the player is; false = nothing left, leave the app */
+window.__back=()=>{if(document.querySelector('.mft-root')){MFT.hide();return true}
+ if(scr=='play'){if(!S.win&&!S.dead)scr='pause';return true}if(scr=='pause'){scr='play';return true}if(scr=='clear'){toLevels();return true}
+ if(scr=='levels'||scr=='vs'){VS=null;scr='title';return true}return false};
 /* the simulator check (app launched with -taplog): what the page gets of each touch, and what screen it is on after */
 if(window.__taplog){const tl=m=>{try{webkit.messageHandlers.qa.postMessage(m)}catch(e){}};tl('QA_PAGE '+location.protocol+' scr '+scr);
  addEventListener('pointerdown',e=>{tl('QA_TAP '+Math.round(e.clientX)+' '+Math.round(e.clientY)+' scr '+scr+' btns '+btns.length+' target '+(e.target&&e.target.tagName));setTimeout(()=>{const g=document.querySelector('.mft-get'),q=g&&g.getBoundingClientRect();tl('QA_AFTER scr '+scr+(q?' mft open get '+Math.round(q.left+q.width/2)+' '+Math.round(q.top+q.height/2):''))},1200)},true);
- addEventListener('touchstart',e=>tl('QA_TOUCHSTART '+e.touches.length),true);addEventListener('resize',()=>tl('QA_RESIZE '+innerWidth+'x'+innerHeight));
+ addEventListener('touchstart',e=>tl('QA_TOUCHSTART '+e.touches.length),true);addEventListener('pointerup',()=>tl('QA_UP scr '+scr+' mft '+(document.querySelector('.mft-root')?1:0)),true);addEventListener('click',e=>tl('QA_CLICK '+(e.target&&(e.target.className||e.target.tagName))),true);addEventListener('resize',()=>tl('QA_RESIZE '+innerWidth+'x'+innerHeight));
  document.addEventListener('visibilitychange',()=>tl('QA_VIS '+document.visibilityState));addEventListener('pageshow',()=>tl('QA_PAGESHOW'))}
 auInit();
 document.addEventListener('visibilitychange',()=>{if(NS)nat({t:'on',v:document.hidden?0:1});if(document.hidden){if(scr=='play')scr='pause';if(AU.c)AU.c.suspend()}else if(AU.c)AU.c.resume()});
