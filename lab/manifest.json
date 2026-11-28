@@ -1,6 +1,14 @@
 {
  "items": [
   {
+   "id": "minimap-feel",
+   "key": "minimap-feel",
+   "title": "Minimap feel",
+   "url": "p/minimap-feel/index.html",
+   "added": "2026-11-28",
+   "v": "20261128111922"
+  },
+  {
    "id": "wall-jump-tower",
    "key": "wall-jump-tower",
    "title": "Wall Jump Tower: the game",
