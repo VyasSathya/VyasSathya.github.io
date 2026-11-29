@@ -2,9 +2,20 @@
 /* Screens, animation, sound, input and the loop. The simulation is sim.js; drawing of the world is draw.js. */
 /* a page from before race.js existed can still be in a cache with this file new: load the page again, once */
 if(typeof recNew=='undefined'||typeof PAR=='undefined'){if(!/[?&]fresh=/.test(location.search))location.replace(location.pathname+'?fresh='+Date.now()+location.search.replace(/^\?/,'&'));throw new Error('reloading')}
-const Q=new URLSearchParams(location.search),PUB='https://vyasapps.dev/lab/p/wall-jump-tower/';
+const Q=new URLSearchParams(location.search),PUB='https://play.thumbyard.com/wall-jump-tower/';
 let SV={done:{},ch:'gecko',mute:0};try{Object.assign(SV,JSON.parse(localStorage.getItem('wjt2')||'{}'))}catch(e){}if(SV.mute&&SV.nomus===undefined)SV.nomus=1;
 const save=()=>{try{localStorage.setItem('wjt2',JSON.stringify(SV))}catch(e){}};
+/* Thumbyard analytics (C:/Dev/toybox/app-kit/analytics, PostHog free tier): app open, session, a level cleared (core
+   action level_finished, level_result win with its tries), the whole keep climbed (run_finished), a level left from the
+   pause screen (level_result quit) and where the climber fell (spot death, 60 px cells). Nothing else. In the iPhone app
+   the page hands every call to the app (tya handler), which sends app_open and session_start itself. The key comes from
+   analytics-config.js, written at publish time by inject.py and never in git; with no key nothing is sent. The Settings
+   switch "Share anonymous usage" is on the pause screen. */
+const TYA=(()=>{try{return window.ThumbyardAnalytics?ThumbyardAnalytics.web({app:'wall-jump-tower',appVersion:'0.3',actions:['level_finished','run_finished'],design:true}):null}catch(e){return null}})();
+let TYON=true;const ty=(f,...a)=>{try{if(TYA&&TYON)TYA[f](...a)}catch(e){}};
+try{if(TYA)TYA.isEnabled().then(v=>{TYON=v;if(v)TYA.start()},()=>{})}catch(e){}
+function tyToggle(){TYON=!TYON;try{if(TYA)TYA.setEnabled(TYON).then(()=>{if(TYON&&!TYA.native)TYA.start()},()=>{})}catch(e){}}
+const tyLv=()=>'level-'+G.L.id;
 let CH=CHARS.includes(Q.get('c'))?Q.get('c'):CHARS.includes(SV.ch)?SV.ch:'gecko';
 let scr='title',LV=0,tab=0,btns=[],hold=false,press=false,release=false,frz=0,deadT=0,winT=0,intro=0,acc=0,lastSi=0,gone=false;
 /* REC = this run's taps. GH = the ghost beside the player: a friend's run from a link (VS) or the player's own best.
@@ -62,9 +73,9 @@ function events(){const p=S.p;for(const[k,x,y,v]of S.ev){
   else if(k=='pickup'){puff(x,y,16,v=='freeze'?'#8fe3ff':C.accent,0,0,150);sfx(v=='freeze'?'freeze':'pickup',.8)}
   else if(k=='gem'){let n=0;for(let i=0;i<G.gems.length;i++)n+=S.gems>>i&1;puff(x,y,14,C.gem,0,0,140);sfx('gem',.8,.9+.1*n)}
   else if(k=='cp'){unsoft();puff(x-150,y-6,8,'#ff8a2a',0,-60);puff(x+150,y-6,8,'#ff8a2a',0,-60);sfx('checkpoint',.6)}
-  else if(k=='dead'){setClip('die');puff(x,y,26,C.warn,0,-40,190);puff(x,y,10,'#ffe36a',0,-60,120);cam.sh=7;frz=.07;deadT=.62;AU.duck=T+.9;sfx('death',.8)}
+  else if(k=='dead'){ty('spot',tyLv(),'death',x/60,y/60);setClip('die');puff(x,y,26,C.warn,0,-40,190);puff(x,y,10,'#ffe36a',0,-60,120);cam.sh=7;frz=.07;deadT=.62;AU.duck=T+.9;sfx('death',.8)}
   else if(k=='win'){unsoft();winT=1.25;puff(x,y-20,30,C.accent,0,-80,200);AU.duck=T+2;sfx('win',.8);const L=G.L,o=SV.done[L.id]||{g:0,t:1e9},t=REC.n/120,pk=recPack(REC),hv=lvHash(L),d={...o,g:o.g|S.gems,t:Math.min(o.t,t),n:G.gems.length};
-   WIN={n:REC.n,t,prev:o.t<1e8?o.t:0,nb:t<o.t-1e-4,pk,ch:CH};if(!o.r||o.v!=hv||REC.n<o.rk){d.r=pk;d.rk=REC.n;d.rc=CH;d.v=hv}SV.done[L.id]=d;save()}}
+   WIN={n:REC.n,t,prev:o.t<1e8?o.t:0,nb:t<o.t-1e-4,pk,ch:CH};ty('coreAction','level_finished');ty('levelResult',tyLv(),'win',t,S.deaths+1);if(LV>=LEVELS.length-1)ty('coreAction','run_finished');if(!o.r||o.v!=hv||REC.n<o.rk){d.r=pk;d.rk=REC.n;d.rc=CH;d.v=hv}const first=!Object.keys(SV.done).length;SV.done[L.id]=d;save();if(first&&window.Doors)setTimeout(()=>{try{Doors.rateAfterFirstWin()}catch(e){}},1500)}}
  S.ev.length=0}
 function anim(dt){const p=S.p;an.t+=dt;let k=an.clip,c=CLIPS[k]||CLIPS.run,done=c[1]&&an.t*c[1]>=c[0];
  if(S.dead)setClip('die');else if(S.win&&p.g)setClip('win');
@@ -144,7 +155,7 @@ function title(){cam.y=-H-200;backdrop();const cy=H*.5;txt('Wall Jump Tower',VW/
  ctx.strokeStyle=C.dim;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';for(const s of[-1,1]){const x=VW/2+s*112;ctx.beginPath();ctx.moveTo(x-s*5,cy-52);ctx.lineTo(x+s*5,cy-42);ctx.lineTo(x-s*5,cy-32);ctx.stroke()}ctx.lineCap='butt';
  const sw=d=>()=>{CH=CHARS[(CHARS.indexOf(CH)+d+CHARS.length)%CHARS.length];SV.ch=CH;save();rope=[]};btns.push({x:0,y:cy-110,w:VW/2,h:130,fn:sw(-1)},{x:VW/2,y:cy-110,w:VW/2,h:130,fn:sw(1)});
  let nx=LEVELS.findIndex(l=>!SV.done[l.id]);if(nx<0)nx=0;
- btn('Play',VW/2-100,H-BOT-250,200,54,1,()=>startLevel(nx));btn('Levels',VW/2-70,H-BOT-186,140,44,0,()=>{tab=Math.floor(nx/5);scr='levels'});switches(H-BOT-140,3);more(H-BOT-90);legal(H-BOT-46)}
+ btn('Play',VW/2-100,H-BOT-250,200,54,1,()=>startLevel(nx));btn('Levels',VW/2-70,H-BOT-186,140,44,0,()=>{tab=Math.floor(nx/5);scr='levels'});switches(H-BOT-140,3);more(H-BOT-96,2,38);legal(H-BOT-50)}
 function chev(x,y,fn){ctx.strokeStyle=C.text;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(x+5,y-9);ctx.lineTo(x-4,y);ctx.lineTo(x+5,y+9);ctx.stroke();ctx.lineCap='butt';btns.push({x:x-20,y:y-24,w:52,h:48,fn})}
 function levels(){cam.y=-H-200;backdrop();shade(.55);chev(24,TOP+30,()=>{scr='title'});
  let x=24;const ty=TOP+84;for(let i=0;i<CHAPTERS.length;i++){ctx.font='600 13.5px Inter,system-ui,sans-serif';const w=ctx.measureText(CHAPTERS[i]).width;txt(CHAPTERS[i],x,ty,13.5,i==tab?C.text:C.dim,'left',600);if(i==tab){ctx.fillStyle=C.accent;rr(x,ty+13,w,2.5,1.2);ctx.fill()}const k=i;btns.push({x:x-7,y:ty-22,w:w+14,h:44,fn:()=>{tab=k}});x+=w+16}
@@ -158,7 +169,13 @@ let MFTOK=false;try{if(window.MFT&&(!window.__app||window.webkit.messageHandlers
    cf3baa8, where the panel was gone again 1.2 s after the tap); that one click must not reach the scrim and close it */
 function mftOpen(){if(!MFT.show())return;const sw=e=>{const c=e.target&&e.target.className;if(typeof c=='string'&&c.includes('mft-scrim')){e.stopPropagation();e.preventDefault()}};
  addEventListener('click',sw,true);setTimeout(()=>removeEventListener('click',sw,true),500)}
-function more(y){if(MFTOK)btn('More from Thumbyard',VW/2-102,y,204,44,3,mftOpen,1)}  /* 204 wide: Enter picks the 200 wide button */
+/* Doors (C:/Dev/toybox/app-kit/doors): the ask (Discord today) and "More Thumbyard games", from a tap only. In the app the
+   link row shows only when the build has the "mft" handler; a page window.open would take the game away. */
+let DR=false;try{if(window.Doors)Doors.load('wall-jump-tower',{base:'doors/'}).then(ok=>{DR=ok},()=>{})}catch(e){}
+const moreOK=()=>MFTOK||(DR&&Doors.moreGamesAvailable()&&(!window.__app||!!(window.webkit&&webkit.messageHandlers.mft)));
+const hasAsk=()=>DR&&!!Doors.askLabel();
+function more(y,k,h){if(moreOK())btn('More Thumbyard games',VW/2-102,y,204,h||44,k||3,()=>{MFTOK?mftOpen():Doors.moreGames()},1)}  /* 204 wide: Enter picks the 200 wide button */
+function askBtn(y,k,h){if(hasAsk())btn(Doors.askLabel(),VW/2-(k==1?100:102),y,k==1?200:204,k==1?54:(h||44),k,()=>Doors.ask(),1)}
 /* Privacy and Support, on the first screen and the pause screen. The addresses are the Toybox registry's (tools/links_check.py
    holds them to it). In the app the shell opens them in Safari; a build with no "link" handler shows neither, since a tap
    there would do nothing. They fire on release (a new window needs the tap's release). */
@@ -168,8 +185,9 @@ function openLink(u){if(LINKH)LINKH.postMessage(u);else window.open(u,'_blank','
 /* a dark backing: on the first screen the pair sits on the lava, where thin dim text alone could not be read */
 function legal(y){if(window.__app&&!LINKH)return;ctx.fillStyle='rgba(22,13,30,.82)';rr(VW/2-86,y+8,172,28,14);ctx.fill();
  let x=VW/2-90;for(const[n,u]of Object.entries(LEGAL)){btn(n,x,y,86,44,3,()=>openLink(u),1);x+=94}}
-function pauseS(){shade(.72);const y=H*.34;btn('Resume',VW/2-100,y,200,54,1,()=>{scr='play'});btn('Restart',VW/2-100,y+70,200,48,2,()=>startLevel(LV));btn('Levels',VW/2-100,y+128,200,48,2,toLevels);
- switches(y+190);more(y+240);legal(y+290)}
+function pauseS(){shade(.72);const y=H*.34;btn('Resume',VW/2-100,y,200,54,1,()=>{scr='play'});btn('Restart',VW/2-100,y+70,200,48,2,()=>{tyQuit();startLevel(LV)});btn('Levels',VW/2-100,y+128,200,48,2,()=>{tyQuit();toLevels()});
+ switches(y+190);more(y+240);askBtn(y+284,3);legal(y+334);btn(TYON?'Share anonymous usage: on':'Share anonymous usage: off',VW/2-120,y+384,240,40,3,tyToggle)}
+function tyQuit(){if(S&&!S.win)ty('levelResult',tyLv(),'quit',REC.n/120,S.deaths+1)}
 /* Sound and Music, each its own switch, kept between launches (SV.mute, SV.nomus) */
 function switches(y,k){btn(SV.mute?'Sound off':'Sound on',VW/2-98,y,94,44,k||0,()=>{SV.mute=SV.mute?0:1;save();gains()});btn(SV.nomus?'Music off':'Music on',VW/2+4,y,94,44,k||0,()=>{SV.nomus=SV.nomus?0:1;save();gains()})}
 const toLevels=()=>{VS=null;tab=Math.floor(LV/5);scr='levels'};
@@ -187,9 +205,13 @@ function clearS(){shade(.86);const g=G,w=WIN,y=Math.max(TOP+64,H*.22),X=VW/2-100
  txt(tm2(w.t),VW/2,y+126,24,C.text,'center',600);let ly=y+154;const par=PAR[g.L.id];
  if(w.prev){txt(w.nb?'New best, '+(w.prev-w.t).toFixed(2)+' faster':'Best '+tm2(w.prev),VW/2,ly,13,w.nb?C.accent:C.dim,'center');ly+=20}
  if(par){txt('Par '+tm2(par/120),VW/2,ly,13,w.n<=par?C.gem:C.dim,'center');ly+=20}
- btn(last?'Levels':'Next',X,ly+8,200,54,1,()=>last?(tab=2,scr='levels'):startLevel(LV+1));
+ btn(last?'Continue':'Next',X,ly+8,200,54,1,()=>last?(scr='end'):startLevel(LV+1));
  if(canShare()){btn('Again',X,ly+74,96,48,2,again);btn(copied>T?'Copied':'Challenge',VW/2+4,ly+74,96,48,2,()=>share(LV,w),1)}else btn('Again',X,ly+74,200,48,2,again);
- if(!last)btn('Levels',X,ly+130,200,44,0,toLevels);more(ly+(last?134:184))}
+ if(!last){btn('Levels',X,ly+130,200,44,0,toLevels);if(ly+130+44+44<H-BOT)more(ly+178)}else if(ly+130<H-BOT-44)btn('Levels',X,ly+130,200,44,0,toLevels)}
+/* after The Crown: the end card and the ask */
+function endS(){cam.y=-H-200;backdrop();shade(.5);stand(CH,H*.5);txt('The Crown',VW/2,TOP+H*.14,13,C.dim,'center');txt('You climbed the keep',VW/2,TOP+H*.14+36,29,C.text,'center',600);
+ const ask=hasAsk();if(ask)askBtn(H-BOT-250,1);btn('Levels',VW/2-100,H-BOT-(ask?186:250),200,ask?44:54,ask?2:1,()=>{tab=2;scr='levels'});more(H-BOT-132,2,38);
+ chev(24,TOP+30,()=>{scr='clear'})}
 /* what a challenge link opens on: the level, whose run it is, the time to beat */
 function vsS(){cam.y=-H-200;backdrop();shade(.45);const L=LEVELS[VS.lv],cy=H*.5,ty=TOP+H*.13;chev(24,TOP+30,()=>{VS=null;scr='title'});
  txt(CHAPTERS[Math.floor(VS.lv/5)],VW/2,ty,13,C.dim,'center');txt(L.name,VW/2,ty+34,30,C.text,'center',600);stand(VS.ch,cy);
@@ -208,7 +230,7 @@ addEventListener('keydown',e=>{if(e.repeat||document.querySelector('.mft-root'))
 addEventListener('keyup',e=>{if(e.key==' ')up()});addEventListener('resize',resize);
 /* the system Back button of the Android app (android/.../MainActivity.java): one step out of where the player is; false = nothing left, leave the app */
 window.__back=()=>{if(document.querySelector('.mft-root')){MFT.hide();return true}
- if(scr=='play'){if(!S.win&&!S.dead)scr='pause';return true}if(scr=='pause'){scr='play';return true}if(scr=='clear'){toLevels();return true}
+ if(scr=='play'){if(!S.win&&!S.dead)scr='pause';return true}if(scr=='pause'){scr='play';return true}if(scr=='end'){scr='clear';return true}if(scr=='clear'){toLevels();return true}
  if(scr=='levels'||scr=='vs'){VS=null;scr='title';return true}return false};
 /* the simulator check (app launched with -taplog): what the page gets of each touch, and what screen it is on after */
 if(window.__taplog){const tl=m=>{try{webkit.messageHandlers.qa.postMessage(m)}catch(e){}};tl('QA_PAGE '+location.protocol+' scr '+scr);
@@ -223,7 +245,7 @@ let last=0,autoN=0;function loop(t){if(!window.__t1)window.__t1=Math.round(perfo
  else{lvol('wall_slide',0);lvol('lava_loop',scr=='title'?.25:0)}
  for(const f of fx){f.x+=f.vx*dt;f.y+=f.vy*dt;if(!f.dust)f.vy+=260*dt;f.life-=dt}fx=fx.filter(f=>f.life>0);cam.sh=Math.max(0,cam.sh-22*dt);
  ctx.clearRect(0,0,VW,H);
- if(scr=='title')title();else if(scr=='levels')levels();else if(scr=='vs')vsS();else{world(()=>{ghost();hero()});hud();if(scr=='pause')pauseS();else if(scr=='clear')clearS()}
+ if(scr=='title')title();else if(scr=='levels')levels();else if(scr=='vs')vsS();else if(scr=='end')endS();else{world(()=>{ghost();hero()});hud();if(scr=='pause')pauseS();else if(scr=='clear')clearS()}
  requestAnimationFrame(loop)}
 resize();loadSheets();try{document.fonts.load('500 16px Inter');document.fonts.load('600 16px Inter')}catch(e){}G=build(LEVELS[0]);S=newState(G);
 if(+Q.get('l')>0&&LEVELS[+Q.get('l')-1])startLevel(+Q.get('l')-1);

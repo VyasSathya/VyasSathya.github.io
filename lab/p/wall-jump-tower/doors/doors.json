@@ -1,0 +1,35 @@
+{
+ "slug": "wall-jump-tower",
+ "name": "Wall Jump Tower",
+ "kind": "game",
+ "platforms": [
+  "iPhone"
+ ],
+ "ask": {
+  "kind": "discord",
+  "label": "Join the Discord",
+  "url": "https://discord.gg/sHjxKcdGNa"
+ },
+ "ask_in_app": {
+  "kind": "discord",
+  "label": "Join the Discord",
+  "url": "https://discord.gg/sHjxKcdGNa"
+ },
+ "asks": [
+  {
+   "kind": "discord",
+   "label": "Join the Discord",
+   "url": "https://discord.gg/sHjxKcdGNa"
+  }
+ ],
+ "discord_url": "https://discord.gg/sHjxKcdGNa",
+ "players_list_app": "wall-jump-tower",
+ "players_list_url": "https://ihmayqzxqyednchbezya.supabase.co/functions/v1/players/join",
+ "more_games": true,
+ "more_games_url": "https://thumbyard.com/?ct=doors-wall-jump-tower#all",
+ "app_store_id": 0,
+ "steam_app_id": 0,
+ "campaign_token": "doors-wall-jump-tower",
+ "format": "doors v1",
+ "enabled": true
+}
